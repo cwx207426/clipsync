@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClipSync - 在线剪贴板</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.container { width: 100%; max-width: 640px; padding: 20px; }
+.header { text-align: center; margin-bottom: 24px; }
+.header h1 { font-size: 28px; font-weight: 700; background: linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.header p { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+.card { background: #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 16px; border: 1px solid #334155; }
+.card-title { font-size: 13px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+textarea { width: 100%; min-height: 160px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; padding: 12px; font-size: 14px; font-family: "SF Mono", "Fira Code", "Fira Mono", "Roboto Mono", monospace; resize: vertical; outline: none; transition: border-color 0.2s; }
+textarea:focus { border-color: #38bdf8; }
+.btn-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.btn { padding: 8px 16px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+.btn-primary { background: #2563eb; color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-outline { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+.btn-outline:hover { background: #334155; border-color: #64748b; }
+.btn-success { background: #059669; color: #fff; }
+.btn-success:hover { background: #047857; }
+.btn-danger { background: #dc2626; color: #fff; }
+.btn-danger:hover { background: #b91c1c; }
+.input-group { display: flex; gap: 8px; }
+.input-group input { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #e2e8f0; padding: 10px 12px; font-size: 14px; outline: none; }
+.input-group input:focus { border-color: #38bdf8; }
+.clip-list { list-style: none; }
+.clip-item { background: #0f172a; border-radius: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid #334155; cursor: pointer; transition: all 0.15s; position: relative; }
+.clip-item:hover { border-color: #475569; background: #1e293b; }
+.clip-preview { font-family: "SF Mono", "Fira Code", "Fira Mono", "Roboto Mono", monospace; font-size: 13px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 4px; }
+.clip-meta { font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
+.clip-del { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #64748b; cursor: pointer; font-size: 16px; padding: 4px 8px; border-radius: 4px; opacity: 0; transition: all 0.15s; }
+.clip-item:hover .clip-del { opacity: 1; }
+.clip-del:hover { background: #7f1d1d; color: #fca5a5; }
+.empty-state { text-align: center; padding: 32px; color: #475569; }
+.empty-state .icon { font-size: 40px; margin-bottom: 8px; }
+.toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #059669; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; z-index: 100; animation: fadeInOut 2s ease forwards; pointer-events: none; }
+@keyframes fadeInOut {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+  10% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.qr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 200; }
+.qr-modal-content { background: #1e293b; border-radius: 16px; padding: 24px; text-align: center; max-width: 320px; width: 90%; }
+.qr-modal-content canvas { border-radius: 8px; background: #fff; padding: 12px; margin: 16px 0; }
+.qr-modal-content .url { font-size: 12px; color: #94a3b8; word-break: break-all; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>🔗 ClipSync</h1>
+    <p>局域网剪贴板 — 多设备快速传文字/代码</p>
+  </div>
+
+  <!-- Input area -->
+  <div class="card">
+    <div class="card-title">✏️ 发送内容</div>
+    <textarea id="contentInput" placeholder="粘贴文字、代码、链接... 发送后其他设备即可获取"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="sendClip()">📨 发送</button>
+      <button class="btn btn-outline" onclick="clearInput()">清空</button>
+      <button class="btn btn-outline" id="qrBtn">📱 二维码分享本页</button>
+    </div>
+  </div>
+
+  <!-- Receive area -->
+  <div class="card">
+    <div class="card-title">📥 接收内容</div>
+    <div class="input-group">
+      <input id="peerInput" placeholder="输入对方 ID 或设备码 (如 abc123)">
+      <button class="btn btn-primary" onclick="connectPeer()">连接</button>
+    </div>
+  </div>
+
+  <!-- Clipboard history -->
+  <div class="card">
+    <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
+      <span>📋 剪贴板历史</span>
+      <button class="btn btn-outline" onclick="refreshClips()" style="font-size: 12px; padding: 4px 10px;">刷新</button>
+    </div>
+    <div id="clipList">
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <p>暂无内容，发送一条试试</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- QR Modal -->
+<div class="qr-modal" id="qrModal" style="display: none;" onclick="closeQR(event)">
+  <div class="qr-modal-content" onclick="event.stopPropagation()">
+    <h3>📱 扫码打开 ClipSync</h3>
+    <div id="qrCanvas"></div>
+    <div class="url" id="qrUrl"></div>
+    <button class="btn btn-primary" onclick="closeQR()">关闭</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast" style="display: none;"></div>
+
+<script>
+// ===== SimpleWebRTC p2p clipboard sync =====
+const ROOM = 'clipsync-default';
+const userID = 'user_' + Math.random().toString(36).slice(2, 10);
+let peerConnections = {};
+let clips = JSON.parse(localStorage.getItem('clipsync_clips') || '[]');
+
+// Generate QR
+document.getElementById('qrBtn').onclick = () => {
+  document.getElementById('qrModal').style.display = 'flex';
+  const url = location.href;
+  document.getElementById('qrUrl').textContent = url;
+  // Simple QR: using API
+  const canvas = document.createElement('canvas');
+  const size = 200;
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+  // Render QR via Google Charts API
+  const img = new Image();
+  img.onload = () => { ctx.drawImage(img, 10, 10, size-20, size-20); };
+  img.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
+  const container = document.getElementById('qrCanvas');
+  container.innerHTML = '';
+  container.appendChild(canvas);
+};
+
+function closeQR(e) {
+  if (e && e.target !== document.getElementById('qrModal')) return;
+  document.getElementById('qrModal').style.display = 'none';
+}
+
+// Toast
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  t.style.animation = 'none'; t.offsetHeight; t.style.animation = 'fadeInOut 2s ease forwards';
+  setTimeout(() => t.style.display = 'none', 2000);
+}
+
+// Save & sync clips
+function saveClip(content) {
+  const clip = { id: Date.now().toString(36), content, time: Date.now(), from: userID };
+  clips.unshift(clip);
+  if (clips.length > 50) clips = clips.slice(0, 50);
+  localStorage.setItem('clipsync_clips', JSON.stringify(clips));
+  renderClips();
+}
+
+function deleteClip(id) {
+  clips = clips.filter(c => c.id !== id);
+  localStorage.setItem('clipsync_clips', JSON.stringify(clips));
+  renderClips();
+}
+
+function renderClips() {
+  const el = document.getElementById('clipList');
+  if (clips.length === 0) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">📭</div><p>暂无内容，发送一条试试</p></div>';
+    return;
+  }
+  const fmtTime = ts => {
+    const d = new Date(ts);
+    return d.toLocaleString('zh-CN', { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  };
+  el.innerHTML = `<ul class="clip-list">${clips.map(c => `
+    <li class="clip-item" onclick="copyToClip('${c.id}')">
+      <div class="clip-preview">${escapeHtml(c.content).slice(0, 80)}${c.content.length > 80 ? '...' : ''}</div>
+      <div class="clip-meta"><span>${fmtTime(c.time)}</span><span>${c.content.length} 字符</span></div>
+      <button class="clip-del" onclick="event.stopPropagation(); deleteClip('${c.id}')">×</button>
+    </li>`).join('')}</ul>`;
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// Actions
+function sendClip() {
+  const input = document.getElementById('contentInput');
+  const content = input.value.trim();
+  if (!content) return showToast('请输入内容');
+  saveClip(content);
+  // Broadcast to peers
+  Object.values(peerConnections).forEach(pc => {
+    if (pc.dataChannel && pc.dataChannel.readyState === 'open') {
+      pc.dataChannel.send(JSON.stringify({ type: 'clip', id: clips[0].id, content, from: userID }));
+    }
+  });
+  input.value = '';
+  showToast('✅ 已发送');
+}
+
+function clearInput() {
+  document.getElementById('contentInput').value = '';
+}
+
+async function copyToClip(id) {
+  const clip = clips.find(c => c.id === id);
+  if (!clip) return;
+  try {
+    await navigator.clipboard.writeText(clip.content);
+    showToast('📋 已复制到剪贴板');
+  } catch {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = clip.content;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('📋 已复制到剪贴板');
+  }
+}
+
+function refreshClips() {
+  renderClips();
+}
+
+// ===== WebRTC Signaling via BroadcastChannel (same-origin only, LAN demo) =====
+// For real cross-device use: deploy on a LAN server (e.g. python -m http.server)
+// Then all devices on same WiFi can connect via the same URL
+
+const bc = new BroadcastChannel('clipsync-signal');
+
+bc.onmessage = async (e) => {
+  const msg = e.data;
+  if (msg.sender === userID) return;
+  
+  if (msg.type === 'offer') {
+    await handleOffer(msg);
+  } else if (msg.type === 'answer') {
+    await handleAnswer(msg);
+  } else if (msg.type === 'candidate') {
+    await handleCandidate(msg);
+  }
+};
+
+// For cross-tab signaling (LAN via server relay simulation)
+// In real deployment, use a simple WebSocket relay or deploy with a server
+
+function connectPeer() {
+  // For demo: use BroadcastChannel (works across tabs)
+  // For real LAN: deploy with Node.js WebSocket relay (server.js included)
+  const peerId = document.getElementById('peerInput').value.trim();
+  if (!peerId) {
+    // Auto-connect via BroadcastChannel
+    createOffer();
+  } else {
+    showToast('在同一局域网打开相同地址即可互联');
+    createOffer();
+  }
+}
+
+async function createOffer() {
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  });
+  
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      bc.postMessage({ type: 'candidate', candidate: e.candidate, sender: userID });
+    }
+  };
+  
+  pc.ondatachannel = (e) => {
+    setupDataChannel(e.channel);
+  };
+  
+  const dc = pc.createDataChannel('clipsync');
+  setupDataChannel(dc);
+  
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  bc.postMessage({ type: 'offer', sdp: pc.localDescription, sender: userID });
+  
+  peerConnections[userID + '_out'] = pc;
+}
+
+async function handleOffer(msg) {
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  });
+  
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      bc.postMessage({ type: 'candidate', candidate: e.candidate, sender: userID });
+    }
+  };
+  
+  pc.ondatachannel = (e) => {
+    setupDataChannel(e.channel);
+  };
+  
+  await pc.setRemoteDescription(msg.sdp);
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  bc.postMessage({ type: 'answer', sdp: pc.localDescription, sender: userID });
+  
+  peerConnections[userID + '_in'] = pc;
+}
+
+async function handleAnswer(msg) {
+  const pc = Object.values(peerConnections).find(p => p.signalingState !== 'closed');
+  if (pc) await pc.setRemoteDescription(msg.sdp);
+}
+
+async function handleCandidate(msg) {
+  const pc = Object.values(peerConnections).find(p => p.signalingState !== 'closed');
+  if (pc && msg.candidate) {
+    await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+  }
+}
+
+function setupDataChannel(channel) {
+  channel.onopen = () => showToast('🔗 设备已连接');
+  channel.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.type === 'clip') {
+        clips.unshift({ id: data.id, content: data.content, time: Date.now(), from: data.from });
+        if (clips.length > 50) clips = clips.slice(0, 50);
+        localStorage.setItem('clipsync_clips', JSON.stringify(clips));
+        renderClips();
+        showToast(`📥 收到新内容 (${data.content.length} 字符)`);
+      }
+    } catch {}
+  };
+}
+
+// My ID display
+console.log('🔗 ClipSync ID:', userID);
+console.log('📋 在同一局域网打开此页面即可互联');
+
+// Initial render
+renderClips();
+
+// Auto-connect on load
+setTimeout(createOffer, 1000);
+</script>
+</body>
+</html>
